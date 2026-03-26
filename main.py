@@ -76,3 +76,43 @@ def ask_claude(image_paths: list[str], model: str, timeout: int, prompt_suffix: 
     # Extract only uppercase letters (A-Z) from the response
     letters = re.findall(r"[A-Z]", raw)
     return "".join(letters) if letters else "!"
+
+
+class OverlayWindow(QWidget):
+    """Minimal always-on overlay displaying count and answer."""
+
+    def __init__(self, x: int, y: int, opacity: float,
+                 font_size: int, bg_color: str, text_color: str):
+        super().__init__()
+        self.setWindowFlags(
+            Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Tool
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setWindowOpacity(opacity)
+        self._x = x
+        self._y = y
+
+        self.setStyleSheet(f"background-color: {bg_color}; border-radius: 6px;")
+
+        font = QFont()
+        font.setPointSize(font_size)
+        font.setBold(True)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 4, 8, 4)
+
+        self.label = QLabel("0")
+        self.label.setFont(font)
+        self.label.setStyleSheet(f"color: {text_color}; background: transparent;")
+        layout.addWidget(self.label)
+
+        self.adjustSize()
+        self.move(self._x, self._y)
+
+    def set_display(self, text: str):
+        """Update the overlay text and resize to fit."""
+        self.label.setText(text)
+        self.adjustSize()
