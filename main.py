@@ -45,3 +45,34 @@ def load_config(path: str) -> dict:
             if section in user_config:
                 config[section].update(user_config[section])
     return config
+
+
+def ask_claude(image_paths: list[str], model: str, timeout: int, prompt_suffix: str) -> str:
+    """Call Claude CLI to analyze screenshots, return answer letter(s) or '!' on error."""
+    reads = " ".join(image_paths)
+    prompt = f"读取以下图片: {reads}\n这是选择题的截图。{prompt_suffix}"
+
+    try:
+        result = subprocess.run(
+            [
+                "claude", "-p", prompt,
+                "--allowedTools", "Read",
+                "--model", model,
+                "--output-format", "text",
+                "--thinking",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env={**os.environ, "CLAUDECODE": ""},
+        )
+    except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
+        return "!"
+
+    if result.returncode != 0:
+        return "!"
+
+    raw = result.stdout.strip()
+    # Extract only uppercase letters (A-Z) from the response
+    letters = re.findall(r"[A-Z]", raw)
+    return "".join(letters) if letters else "!"
