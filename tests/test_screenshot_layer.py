@@ -2,7 +2,7 @@ import sys
 import pytest
 from unittest.mock import MagicMock, patch
 from PyQt6.QtWidgets import QApplication
-from PyQt6.QtCore import Qt, QPoint, QPointF, QEvent
+from PyQt6.QtCore import Qt, QPoint, QPointF, QEvent, QRect
 from PyQt6.QtGui import QMouseEvent
 
 
@@ -18,7 +18,8 @@ def test_screenshot_layer_is_transparent_fullscreen(qapp):
     layer = ScreenshotLayer(callback)
     assert layer.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
     assert layer.windowFlags() & Qt.WindowType.FramelessWindowHint
-    assert layer.windowOpacity() == pytest.approx(0.01, abs=0.005)
+    assert layer.windowFlags() & Qt.WindowType.Tool
+    assert layer.windowOpacity() == pytest.approx(1.0, abs=0.01)
     layer.close()
 
 
@@ -26,7 +27,7 @@ def test_screenshot_layer_cursor_is_ibeam(qapp):
     from main import ScreenshotLayer
     callback = MagicMock()
     layer = ScreenshotLayer(callback)
-    assert layer.cursor().shape() == Qt.CursorShape.IBeamCursor
+    assert layer.cursor().shape() == Qt.CursorShape.CrossCursor
     layer.close()
 
 
@@ -61,3 +62,22 @@ def test_screenshot_layer_records_start_point(qapp):
     assert layer._start_point.x() == 100
     assert layer._start_point.y() == 200
     layer.close()
+
+
+def test_screenshot_layer_reports_failed_grab(qapp):
+    from main import ScreenshotLayer
+    callback = MagicMock()
+    failed = MagicMock()
+    layer = ScreenshotLayer(callback, on_failed=failed)
+    layer._start_global = QPoint(0, 0)
+    layer._end_global = QPoint(20, 20)
+
+    failed_run = MagicMock()
+    failed_run.returncode = 1
+    failed_run.stderr = "permission denied"
+
+    with patch("main.subprocess.run", return_value=failed_run):
+        layer._do_grab()
+
+    failed.assert_called_once()
+    callback.assert_not_called()

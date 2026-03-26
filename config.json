@@ -1,7 +1,7 @@
 {
   "hotkeys": {
     "capture": "<ctrl>+<shift>+s",
-    "send": "<ctrl>+<shift>+<enter>",
+    "send": "<ctrl>+<shift>+<cmd>",
     "clear": "<ctrl>+<shift>+d"
   },
   "overlay": {
@@ -10,11 +10,12 @@
     "opacity": 0.85,
     "font_size": 14,
     "bg_color": "rgba(30, 30, 30, 200)",
-    "text_color": "#ffffff"
+    "text_color": "#ffffff",
+    "text_opacity": 0.65
   },
   "claude": {
-    "model": "opus",
+    "model": "claude-opus-4-6",
     "timeout": 120,
-    "prompt_suffix": "只输出正确答案的选项字母（如A、B、C、D），不要输出任何解释。"
+    "prompt_suffix": "Output only the final answer. Do not include reasoning or explanation."
   }
 }

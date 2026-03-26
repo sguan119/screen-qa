@@ -15,7 +15,7 @@ def _make_overlay(qapp):
     from main import OverlayWindow
     return OverlayWindow(
         x=0, y=0, opacity=0.85, font_size=14,
-        bg_color="rgba(30,30,30,200)", text_color="#fff",
+        bg_color="rgba(30,30,30,200)", text_color="#fff", text_opacity=0.65,
     )
 
 
@@ -39,7 +39,7 @@ def test_controller_add_image_clears_previous_answer(qapp):
 
     ctrl._answer = "B"
     ctrl._update_display()
-    assert overlay.label.text() == "0B"
+    assert overlay.label.text() == "B"
 
     ctrl._add_image("/tmp/fake.png")
     assert overlay.label.text() == "1"
@@ -95,7 +95,7 @@ def test_controller_finish_send_updates_overlay(qapp, tmp_path):
     ctrl._sending = True
 
     ctrl._finish_send("B")
-    assert overlay.label.text() == "0B"
+    assert overlay.label.text() == "B"
     assert ctrl._sending is False
     assert len(ctrl.pending_images) == 0
     assert not img1.exists()
@@ -118,7 +118,7 @@ def test_controller_finish_send_preserves_new_captures(qapp, tmp_path):
     ctrl._sending = True
 
     ctrl._finish_send("C")
-    assert overlay.label.text() == "1C"
+    assert overlay.label.text() == "C"
     assert len(ctrl.pending_images) == 1
     assert ctrl.pending_images[0] == str(img_new)
     assert not img1.exists()
@@ -151,7 +151,7 @@ def test_controller_finish_send_error(qapp):
     ctrl._sending = True
 
     ctrl._finish_send("!")
-    assert overlay.label.text() == "0!"
+    assert overlay.label.text() == "!"
     assert ctrl._sending is False
     overlay.close()
 
@@ -178,6 +178,6 @@ def test_controller_clear_during_send(qapp, tmp_path):
 
     # Worker finishes — should not crash despite files already deleted
     ctrl._finish_send("A")
-    assert overlay.label.text() == "0A"
+    assert overlay.label.text() == "A"
     assert ctrl._sending is False
     overlay.close()
