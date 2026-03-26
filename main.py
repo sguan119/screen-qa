@@ -116,3 +116,79 @@ class OverlayWindow(QWidget):
         """Update the overlay text and resize to fit."""
         self.label.setText(text)
         self.adjustSize()
+
+
+TEMP_DIR = "/tmp"
+
+
+class ScreenshotLayer(QWidget):
+    """Invisible fullscreen overlay for drag-to-select screenshot capture."""
+
+    def __init__(self, on_captured: callable):
+        super().__init__()
+        self._on_captured = on_captured
+        self._start_point = None
+        self._end_point = None
+
+        screen = QApplication.primaryScreen()
+        geom = screen.geometry()
+        self.setGeometry(geom)
+
+        self.setWindowFlags(
+            Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Tool
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setWindowOpacity(0.01)
+        self.setCursor(QCursor(Qt.CursorShape.IBeamCursor))
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.hide()
+            self.close()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._start_point = event.pos()
+
+    def mouseMoveEvent(self, event):
+        self._end_point = event.pos()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() != Qt.MouseButton.LeftButton or self._start_point is None:
+            return
+
+        self._end_point = event.pos()
+
+        x1 = min(self._start_point.x(), self._end_point.x())
+        y1 = min(self._start_point.y(), self._end_point.y())
+        x2 = max(self._start_point.x(), self._end_point.x())
+        y2 = max(self._start_point.y(), self._end_point.y())
+        w = x2 - x1
+        h = y2 - y1
+
+        if w < 5 or h < 5:
+            self.hide()
+            self.close()
+            return
+
+        self._grab_rect = QRect(x1, y1, w, h)
+        self.hide()
+        QTimer.singleShot(200, self._do_grab)
+
+    def _do_grab(self):
+        """Grab screen region after window compositing completes."""
+        screen = QApplication.primaryScreen()
+        full = screen.grabWindow(0)
+        cropped = full.copy(self._grab_rect)
+
+        filename = f"screenshot_qa_{uuid4()}.png"
+        filepath = os.path.join(TEMP_DIR, filename)
+        cropped.save(filepath, "PNG")
+
+        if os.path.exists(filepath):
+            self._on_captured(filepath)
+
+        self.close()
