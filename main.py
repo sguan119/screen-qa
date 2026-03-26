@@ -359,3 +359,54 @@ def start_hotkey_listener(bridge: SignalBridge, hotkeys_config: dict):
     listener.daemon = True
     listener.start()
     return listener
+
+
+def main():
+    """Application entry point — stealth mode, wire everything, start event loop."""
+    os.environ["LSBackgroundOnly"] = "1"
+
+    config_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+    config = load_config(config_path)
+
+    app = QApplication(sys.argv)
+
+    # Fallback stealth: hide Dock icon via PyObjC if available
+    try:
+        from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
+        NSApplication.sharedApplication().setActivationPolicy_(NSApplicationActivationPolicyAccessory)
+    except ImportError:
+        pass  # LSBackgroundOnly should suffice
+
+    # Create overlay
+    ov = config["overlay"]
+    overlay = OverlayWindow(
+        x=ov["x"], y=ov["y"],
+        opacity=ov["opacity"], font_size=ov["font_size"],
+        bg_color=ov["bg_color"], text_color=ov["text_color"],
+    )
+    overlay.show()
+
+    # Create signal bridge
+    bridge = SignalBridge()
+
+    # Create controller
+    cl = config["claude"]
+    controller = Controller(
+        overlay, model=cl["model"], timeout=cl["timeout"],
+        prompt_suffix=cl["prompt_suffix"], result_signal=bridge.result_signal,
+    )
+
+    # Connect signals
+    bridge.result_signal.connect(controller._finish_send)
+    bridge.capture_signal.connect(controller.on_capture)
+    bridge.send_signal.connect(controller.on_send)
+    bridge.clear_signal.connect(controller.on_clear)
+
+    # Start hotkey listener
+    start_hotkey_listener(bridge, config["hotkeys"])
+
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()
