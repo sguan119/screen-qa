@@ -192,3 +192,95 @@ class ScreenshotLayer(QWidget):
             self._on_captured(filepath)
 
         self.close()
+
+
+class Controller:
+    """Manages screenshot capture, Claude send, and clear operations."""
+
+    def __init__(self, overlay: OverlayWindow, model: str, timeout: int,
+                 prompt_suffix: str, result_signal: pyqtSignal = None):
+        self.overlay = overlay
+        self.model = model
+        self.timeout = timeout
+        self.prompt_suffix = prompt_suffix
+        self.pending_images: list[str] = []
+        self.executor = ThreadPoolExecutor(max_workers=1)
+        self.result_signal = result_signal
+        self._sending = False
+        self._sent_images: list[str] = []
+        self._answer = ""
+
+    def _update_display(self):
+        """Update overlay text: {count}{answer}."""
+        text = str(len(self.pending_images))
+        if self._sending:
+            text += "..."
+        elif self._answer:
+            text += self._answer
+        self.overlay.set_display(text)
+
+    def _add_image(self, filepath: str):
+        """Add a captured image to pending list and update display."""
+        self.pending_images.append(filepath)
+        self._answer = ""
+        self._update_display()
+
+    def on_capture(self):
+        """Open screenshot layer for user to drag-select a region."""
+        layer = ScreenshotLayer(self._add_image)
+        layer.show()
+
+    def on_send(self):
+        """Send all pending images to Claude CLI for analysis."""
+        if not self.pending_images or self._sending:
+            return
+
+        self._sending = True
+        self._sent_images = list(self.pending_images)
+        self._update_display()
+        images = list(self._sent_images)
+
+        def _worker():
+            return ask_claude(images, self.model, self.timeout, self.prompt_suffix)
+
+        future = self.executor.submit(_worker)
+        future.add_done_callback(self._on_result)
+
+    def _on_result(self, future):
+        """Handle Claude CLI result (called from worker thread)."""
+        try:
+            answer = future.result()
+        except Exception:
+            answer = "!"
+        if self.result_signal:
+            self.result_signal.emit(answer)
+
+    def _finish_send(self, answer: str):
+        """Update overlay and clean up sent images (called on main thread via signal)."""
+        self._answer = answer
+        self._sending = False
+
+        for path in self._sent_images:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            try:
+                self.pending_images.remove(path)
+            except ValueError:
+                pass
+
+        self._sent_images = []
+        self._update_display()
+
+    def on_clear(self):
+        """Delete all pending screenshots and reset state."""
+        for path in self.pending_images:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        self.pending_images.clear()
+        self._answer = ""
+        self._sending = False
+        self._update_display()
