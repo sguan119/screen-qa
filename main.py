@@ -284,3 +284,78 @@ class Controller:
         self._answer = ""
         self._sending = False
         self._update_display()
+
+
+class SignalBridge(QObject):
+    """Bridge between pynput hotkey thread and Qt main thread."""
+    capture_signal = pyqtSignal()
+    send_signal = pyqtSignal()
+    clear_signal = pyqtSignal()
+    result_signal = pyqtSignal(str)
+
+
+_MODIFIER_NORMALIZE = {
+    keyboard.Key.ctrl_l: keyboard.Key.ctrl,
+    keyboard.Key.ctrl_r: keyboard.Key.ctrl,
+    keyboard.Key.shift_l: keyboard.Key.shift,
+    keyboard.Key.shift_r: keyboard.Key.shift,
+    keyboard.Key.alt_l: keyboard.Key.alt,
+    keyboard.Key.alt_r: keyboard.Key.alt,
+    keyboard.Key.cmd_l: keyboard.Key.cmd,
+    keyboard.Key.cmd_r: keyboard.Key.cmd,
+}
+
+
+def normalize_key(key):
+    """Normalize left/right modifier keys to canonical form."""
+    return _MODIFIER_NORMALIZE.get(key, key)
+
+
+def parse_hotkey_string(hotkey_str: str) -> set:
+    """Parse hotkey string like '<ctrl>+<shift>+s' into a set of pynput keys."""
+    parts = hotkey_str.split("+")
+    keys = set()
+    for part in parts:
+        part = part.strip()
+        if part.startswith("<") and part.endswith(">"):
+            key_name = part[1:-1]
+            key_map = {
+                "ctrl": keyboard.Key.ctrl,
+                "shift": keyboard.Key.shift,
+                "alt": keyboard.Key.alt,
+                "cmd": keyboard.Key.cmd,
+                "enter": keyboard.Key.enter,
+            }
+            if key_name in key_map:
+                keys.add(key_map[key_name])
+            else:
+                keys.add(keyboard.KeyCode.from_char(key_name))
+        else:
+            keys.add(keyboard.KeyCode.from_char(part))
+    return keys
+
+
+def start_hotkey_listener(bridge: SignalBridge, hotkeys_config: dict):
+    """Start pynput global hotkey listener in background thread."""
+    capture_keys = parse_hotkey_string(hotkeys_config["capture"])
+    send_keys = parse_hotkey_string(hotkeys_config["send"])
+    clear_keys = parse_hotkey_string(hotkeys_config["clear"])
+
+    current_keys = set()
+
+    def on_press(key):
+        current_keys.add(normalize_key(key))
+        if capture_keys.issubset(current_keys):
+            bridge.capture_signal.emit()
+        elif send_keys.issubset(current_keys):
+            bridge.send_signal.emit()
+        elif clear_keys.issubset(current_keys):
+            bridge.clear_signal.emit()
+
+    def on_release(key):
+        current_keys.discard(normalize_key(key))
+
+    listener = keyboard.Listener(on_press=on_press, on_release=on_release)
+    listener.daemon = True
+    listener.start()
+    return listener
