@@ -170,10 +170,11 @@ def test_controller_clear_during_send(qapp, tmp_path):
     ctrl._sent_images = [str(img1), str(img2)]
     ctrl._sending = True
 
-    # User clears during send
+    # User clears during send — _sending stays True (worker still in flight)
     ctrl.on_clear()
     assert len(ctrl.pending_images) == 0
-    assert overlay.label.text() == "0"
+    assert ctrl._sending is True  # not reset by clear
+    assert overlay.label.text() == "0..."  # still shows sending indicator
 
     # Worker finishes — should not crash despite files already deleted
     ctrl._finish_send("A")

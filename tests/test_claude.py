@@ -24,7 +24,7 @@ def test_ask_claude_success():
         assert cmd[idx + 1] == "opus"
 
 
-def test_ask_claude_sanitizes_verbose_output():
+def test_ask_claude_rejects_verbose_output():
     from main import ask_claude
     mock_result = MagicMock()
     mock_result.returncode = 0
@@ -36,7 +36,22 @@ def test_ask_claude_sanitizes_verbose_output():
             ["/tmp/img.png"], model="opus", timeout=120,
             prompt_suffix="只输出答案。",
         )
-        assert answer == "TB"  # extracts all uppercase; in practice Claude should return just "B"
+        assert answer == "!"  # verbose output is rejected, only clean A-E letters accepted
+
+
+def test_ask_claude_extracts_last_line_answer():
+    from main import ask_claude
+    mock_result = MagicMock()
+    mock_result.returncode = 0
+    mock_result.stdout = "Let me analyze...\nB\n"
+    mock_result.stderr = ""
+
+    with patch("main.subprocess.run", return_value=mock_result):
+        answer = ask_claude(
+            ["/tmp/img.png"], model="opus", timeout=120,
+            prompt_suffix="只输出答案。",
+        )
+        assert answer == "B"  # extracts clean answer from last line
 
 
 def test_ask_claude_multi_answer():

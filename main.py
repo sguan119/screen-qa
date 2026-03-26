@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 from pynput import keyboard
-from PyQt6.QtCore import QObject, QPointF, QRect, QTimer, Qt, pyqtSignal
+from PyQt6.QtCore import QObject, QRect, QTimer, Qt, pyqtSignal
 from PyQt6.QtGui import QCursor, QFont
 from PyQt6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
 
@@ -73,9 +73,14 @@ def ask_claude(image_paths: list[str], model: str, timeout: int, prompt_suffix: 
         return "!"
 
     raw = result.stdout.strip()
-    # Extract only uppercase letters (A-Z) from the response
-    letters = re.findall(r"[A-Z]", raw)
-    return "".join(letters) if letters else "!"
+    # If output is purely uppercase letters A-E, use directly
+    if re.fullmatch(r"[A-E]+", raw):
+        return raw
+    # Otherwise try to extract answer letters from the last line
+    last_line = raw.strip().split("\n")[-1].strip()
+    if re.fullmatch(r"[A-E]+", last_line):
+        return last_line
+    return "!"
 
 
 class OverlayWindow(QWidget):
@@ -181,8 +186,15 @@ class ScreenshotLayer(QWidget):
     def _do_grab(self):
         """Grab screen region after window compositing completes."""
         screen = QApplication.primaryScreen()
+        ratio = screen.devicePixelRatio()
         full = screen.grabWindow(0)
-        cropped = full.copy(self._grab_rect)
+        scaled_rect = QRect(
+            int(self._grab_rect.x() * ratio),
+            int(self._grab_rect.y() * ratio),
+            int(self._grab_rect.width() * ratio),
+            int(self._grab_rect.height() * ratio),
+        )
+        cropped = full.copy(scaled_rect)
 
         filename = f"screenshot_qa_{uuid4()}.png"
         filepath = os.path.join(TEMP_DIR, filename)
@@ -227,8 +239,10 @@ class Controller:
 
     def on_capture(self):
         """Open screenshot layer for user to drag-select a region."""
-        layer = ScreenshotLayer(self._add_image)
-        layer.show()
+        if hasattr(self, '_active_layer') and self._active_layer and self._active_layer.isVisible():
+            return
+        self._active_layer = ScreenshotLayer(self._add_image)
+        self._active_layer.show()
 
     def on_send(self):
         """Send all pending images to Claude CLI for analysis."""
@@ -282,7 +296,6 @@ class Controller:
                 pass
         self.pending_images.clear()
         self._answer = ""
-        self._sending = False
         self._update_display()
 
 
